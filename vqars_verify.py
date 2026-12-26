@@ -69,6 +69,6 @@ def verify_corpus(p):
 
 if __name__ == "__main__":
     print("=== VEERBHADRA VQARS 1.0 REMOTE AUDIT (v1.5.0-Cycle300B) ===")
-    if not (verify_vqars_math() and verify_corpus(Path("corpus_gita_sample.txt"))):
+    if not (verify_vqars_math() and verify_corpus(Path("Bhagavadgita_Devanagari.txt"))):
         sys.exit(1)
     print("\n=== AUDIT PASSED ===")

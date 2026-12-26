@@ -75,4 +75,4 @@ def run_live_benchmark(path: Path, iterations: int = 10000):
     print(f"Encode Throughput:       {ak_per_sec:,.0f} aksharas/sec")
 
 if __name__ == "__main__":
-    run_live_benchmark(Path("corpus_gita_sample.txt"))
+    run_live_benchmark(Path("Bhagavadgita_Devanagari.txt"))
