@@ -14,3 +14,5 @@ jobs:
           python-version: '3.12'
       - name: Run VQARS 1.0 Verification Suite
         run: python vqars_verify.py
+      - name: Run Live Akshara-16 Benchmark
+        run: python live_bench.py
