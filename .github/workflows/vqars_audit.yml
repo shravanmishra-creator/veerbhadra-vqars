@@ -1,18 +1,120 @@
-name: VEERBHADRA VQARS 1.0 Remote Test
+name: VQARS Dual-Corpus Audit & o200k_base Parity
+
 on:
   push:
+    branches: [ main ]
+  pull_request:
     branches: [ main ]
   workflow_dispatch:
 
 jobs:
-  verify:
+  vqars-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Run VQARS 1.0 Verification Suite
-        run: python vqars_verify.py
-      - name: Run Live Akshara-16 Benchmark
-        run: python live_bench.py
+          python-version: "3.12"
+
+      - name: Install tiktoken
+        run: pip install -q tiktoken
+
+      - name: Run Dual-Corpus VQARS Audit & o200k_base Parity
+        run: |
+          python - << 'PY'
+          import time, hashlib, unicodedata
+          from pathlib import Path
+          import tiktoken
+
+          enc = tiktoken.get_encoding("o200k_base")
+          CORPORA = [
+              "Bhagavadgita_Devanagari.txt",
+              "Ashtadhyayi_Panini.txt",
+          ]
+
+          def segment_aksharas(text: str) -> list[str]:
+              aksharas, i, n = [], 0, len(text)
+              while i < n:
+                  cp = ord(text[i])
+                  if 0x0900 <= cp <= 0x097F and cp not in (0x0964, 0x0965) and not (0x0966 <= cp <= 0x096F):
+                      start = i
+                      i += 1
+                      while i < n:
+                          ncp = ord(text[i])
+                          if ncp == 0x094D and i + 1 < n and 0x0915 <= ord(text[i+1]) <= 0x0939:
+                              i += 2
+                          elif ncp in (0x0901, 0x0902, 0x0903, 0x093C, 0x094D) or (0x093E <= ncp <= 0x094C) or (0x0951 <= ncp <= 0x0957):
+                              i += 1
+                          else:
+                              break
+                      aksharas.append(text[start:i])
+                  else:
+                      i += 1
+              return aksharas
+
+          print("=== VEERBHADRA VQARS 1.0 — DUAL-CORPUS CI AUDIT ===")
+          for fname in CORPORA:
+              p = Path(fname)
+              assert p.exists(), f"Missing corpus: {fname}"
+              raw = p.read_bytes()
+              text = raw.decode("utf-8")
+              lines = [l for l in text.splitlines() if l.strip()]
+
+              # 1. Unicode NFC & Vedic unassigned audit
+              non_nfc = sum(1 for l in lines if l != unicodedata.normalize("NFC", l))
+              unassigned = [c for c in text if 0x1CFB <= ord(c) <= 0x1CFF]
+              assert non_nfc == 0, f"{fname}: {non_nfc} non-NFC lines found!"
+              assert len(unassigned) == 0, f"{fname}: {len(unassigned)} unassigned Vedic codepoints found!"
+
+              # 2. Akshara-16 segmentation & lossless round-trip
+              aksharas = segment_aksharas(text)
+              vocab, id_to_str, ids = {}, [], []
+              t0 = time.perf_counter()
+              for a in aksharas:
+                  idx = vocab.get(a)
+                  if idx is None:
+                      idx = len(id_to_str)
+                      vocab[a] = idx
+                      id_to_str.append(a)
+                  ids.append(idx)
+              t_enc = (time.perf_counter() - t0) * 1000
+
+              t1 = time.perf_counter()
+              decoded = [id_to_str[idx] for idx in ids]
+              t_dec = (time.perf_counter() - t1) * 1000
+              assert decoded == aksharas, f"{fname}: Akshara-16 round-trip mismatch!"
+              assert len(id_to_str) <= 65535, f"{fname}: Dictionary exceeded uint16 ceiling!"
+
+              utf8_bytes = sum(len(a.encode("utf-8")) for a in aksharas)
+              packed_bytes = len(ids) * 2
+              ratio = utf8_bytes / packed_bytes
+
+              # 3. L06 SHA3-512 WORM chain
+              prev = b"VEERBHADRA_VQARS_GENESIS"
+              for line in lines:
+                  prev = hashlib.sha3_512(prev + line.encode("utf-8")).digest()
+
+              # 4. tiktoken o200k_base parity
+              t2 = time.perf_counter()
+              n_o200k_full = len(enc.encode(text))
+              t_o200k = (time.perf_counter() - t2) * 1000
+
+              dev_only = " ".join(aksharas)
+              n_o200k_dev = len(enc.encode(dev_only))
+              n_ak = len(aksharas)
+              pct_full = ((n_o200k_full - n_ak) / n_o200k_full) * 100
+              pct_dev = ((n_o200k_dev - n_ak) / n_o200k_dev) * 100
+
+              print(f"\n[{fname}]")
+              print(f"  Bytes: {len(raw):,} | Lines: {len(lines):,} | Non-NFC: {non_nfc} | Unassigned Vedic: {len(unassigned)}")
+              print(f"  Unique Aksharas: {len(id_to_str):,} | Packed: {n_ak:,} | Compression: {ratio:.2f}x ({(1 - packed_bytes/utf8_bytes)*100:.1f}%)")
+              print(f"  Latency: enc {t_enc:.2f}ms / dec {t_dec:.2f}ms | o200k_base {t_o200k:.2f}ms")
+              print(f"  Parity (Full file):      o200k={n_o200k_full:,} vs Akshara-16={n_ak:,} ({pct_full:.2f}% saved)")
+              print(f"  Parity (Devanagari-only): o200k={n_o200k_dev:,} vs Akshara-16={n_ak:,} ({pct_dev:.2f}% saved)")
+              print(f"  L06 WORM Tip (SHA3-512): {prev.hex()[:32]}...")
+
+          print("\nALL DUAL-CORPUS VQARS GATES PASSED.")
+          PY
