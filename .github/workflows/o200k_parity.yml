@@ -1,0 +1,59 @@
+name: o200k_base vs Akshara-16 Parity Benchmark
+on: [push, workflow_dispatch]
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q tiktoken
+      - run: |
+          python - << 'PY'
+          import time
+          from pathlib import Path
+          import tiktoken
+
+          enc = tiktoken.get_encoding("o200k_base")
+
+          def segment_aksharas(text: str) -> list[str]:
+              aksharas, i, n = [], 0, len(text)
+              while i < n:
+                  cp = ord(text[i])
+                  if 0x0900 <= cp <= 0x097F and cp not in (0x0964, 0x0965) and not (0x0966 <= cp <= 0x096F):
+                      start = i
+                      i += 1
+                      while i < n:
+                          ncp = ord(text[i])
+                          if ncp == 0x094D and i + 1 < n and 0x0915 <= ord(text[i+1]) <= 0x0939:
+                              i += 2
+                          elif ncp in (0x0901, 0x0902, 0x0903, 0x093C, 0x094D) or (0x093E <= ncp <= 0x094C) or (0x0951 <= ncp <= 0x0957):
+                              i += 1
+                          else:
+                              break
+                      aksharas.append(text[start:i])
+                  else:
+                      i += 1
+              return aksharas
+
+          print(f"{'Corpus':<30} {'o200k_base':>12} {'Akshara-16':>12} {'Saved':>10} {'Reduction':>10} {'o200k ms':>10}")
+          print("-" * 88)
+          for fname in ["Bhagavadgita_Devanagari.txt", "Ashtadhyayi_Panini.txt"]:
+              p = Path(fname)
+              if not p.exists():
+                  print(f"{fname:<30} MISSING")
+                  continue
+              text = p.read_text(encoding="utf-8")
+              t0 = time.perf_counter()
+              o200k_tokens = enc.encode(text)
+              t_o200k = (time.perf_counter() - t0) * 1000
+              aksharas = segment_aksharas(text)
+              n_o200k, n_ak = len(o200k_tokens), len(aksharas)
+              saved = n_o200k - n_ak
+              print(f"{fname:<30} {n_o200k:>12,} {n_ak:>12,} {saved:>10,} {(saved/n_o200k)*100:>9.2f}% {t_o200k:>9.2f}ms")
+              dev_only = " ".join(aksharas)
+              n_o200k_dev = len(enc.encode(dev_only))
+              saved_dev = n_o200k_dev - n_ak
+              print(f"  └─ Devanagari-only parity    {n_o200k_dev:>12,} {n_ak:>12,} {saved_dev:>10,} {(saved_dev/n_o200k_dev)*100:>9.2f}%")
+          PY
