@@ -33,15 +33,18 @@ def verify_unicode_ranges(text):
     vedic_ext = sum(1 for c in text if 0x1CD0 <= ord(c) <= 0x1CFA)
     unassigned = [f"U+{ord(c):04X}" for c in text if 0x1CFB <= ord(c) <= 0x1CFF]
     ascii_other = sum(1 for c in text if ord(c) <= 0x007F)
+    iast_punct = sum(1 for c in text if ord(c) == 0x2014 or 0x00C0 <= ord(c) <= 0x024F or 0x1E00 <= ord(c) <= 0x1EFF)
     unexpected = [f"U+{ord(c):04X}" for c in text if not (
         0x0900 <= ord(c) <= 0x097F or 0xA8E0 <= ord(c) <= 0xA8FF or
-        0x1CD0 <= ord(c) <= 0x1CFF or ord(c) <= 0x007F
+        0x1CD0 <= ord(c) <= 0x1CFF or ord(c) <= 0x007F or
+        ord(c) == 0x2014 or 0x00C0 <= ord(c) <= 0x024F or 0x1E00 <= ord(c) <= 0x1EFF
     )]
     print("\n[UNICODE RANGE AUDIT]")
     print(f"  Devanagari Core (U+0900-097F):      {dev_core}")
     print(f"  Devanagari Extended (U+A8E0-A8FF):  {dev_ext}")
     print(f"  Vedic Extensions (U+1CD0-1CFA):     {vedic_ext}")
     print(f"  Vedic Unassigned (U+1CFB-1CFF):     {len(unassigned)}")
+    print(f"  IAST / Em-dash (Headers):           {iast_punct}")
     print(f"  ASCII / Verse Numbers / Whitespace: {ascii_other}")
     print(f"  Unexpected Out-of-Range Scalars:    {len(unexpected)}")
     return not unassigned and not unexpected
